@@ -88,8 +88,6 @@ jobs:
         run: |
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
-      - name: Install zlib headers
-        run: sudo apt-get update && sudo apt-get install -y zlib1g-dev
       - run: moon update
       - run: moon build --target native --release
       - run: moon test --target native
@@ -110,5 +108,7 @@ jobs:
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
       - run: moon update
+      - run: npm --prefix npm ci --ignore-scripts
       - run: npm --prefix npm test
+      - run: node npm/test/cross-validation.js
       - run: just --justfile component/justfile test

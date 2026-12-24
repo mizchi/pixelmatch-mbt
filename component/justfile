@@ -19,7 +19,7 @@ build: build-wasm
     wasm-tools validate {{out}}
 
 transpile: build
-    npm exec --yes --package=@bytecodealliance/jco@1.15.4 -- jco transpile {{out}} -o test/gen
+    npm exec --yes --package=@bytecodealliance/jco@1.44.0 -- jco transpile {{out}} -o test/gen
 
 test: transpile
     node test/test.mjs
