@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.7.0
 
 - Add `pixelmatch_rgba` for packed RGBA8 buffers. Existing `Image.data` users keep the same layout.
 - Skip identical rows and spans in full comparisons and avoid unnecessary anti-aliasing checks.
+- Remove the native build's system zlib link step and update dependencies for MoonBit 1.0 RC.
 
 ## 0.6.0
 

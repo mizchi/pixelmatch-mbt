@@ -7,5 +7,5 @@ preferred_target = "js"
 supported_targets = "js"
 
 import {
-  "mizchi/pixelmatch@0.6.3",
+  "mizchi/pixelmatch@0.7.0",
 }

@@ -7,5 +7,5 @@ preferred_target = "wasm"
 supported_targets = "wasm"
 
 import {
-  "mizchi/pixelmatch@0.6.3",
+  "mizchi/pixelmatch@0.7.0",
 }

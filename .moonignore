@@ -1,0 +1,10 @@
+/*
+!/moon.mod
+!/LICENSE
+!/README.md
+!/CHANGELOG.md
+!/docs/
+/docs/*
+!/docs/rgba.md
+!/src/
+_build/

@@ -1,6 +1,6 @@
 name = "mizchi/pixelmatch"
 
-version = "0.6.3"
+version = "0.7.0"
 
 import {
   "mizchi/image@0.5.0",
@@ -10,7 +10,7 @@ import {
 
 readme = "README.md"
 
-repository = "https://github.com/mizchi/pixelmatch"
+repository = "https://github.com/mizchi/pixelmatch-mbt"
 
 license = "Apache-2.0"
 
