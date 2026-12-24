@@ -92,6 +92,17 @@ test "e2e: pixelmatch with PNG encode/decode" {
 
   // Encode diff output to PNG
   let diff_img_data = image_to_image_data(pm_output)
+  let packed = FixedArray::make(w * h * 4, b'\x00')
+  let packed_count = @pixelmatch.pixelmatch_rgba(
+    decoded1.data.to_fixedarray(),
+    decoded2.data.to_fixedarray(),
+    Some(packed),
+    { ..@pixelmatch.Options::default(), include_aa: true, },
+    width=w,
+    height=h,
+  )
+  assert_eq(packed_count, diff_count)
+  assert_eq(Bytes::from_array(packed), diff_img_data.data)
   let diff_png = @image.encode_png(diff_img_data)
 
   // Verify it's a valid PNG

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Add `pixelmatch_rgba` for packed RGBA8 buffers. Existing `Image.data` users keep the same layout.
+- Skip identical rows and spans in full comparisons and avoid unnecessary anti-aliasing checks.
+
 ## 0.6.0
 
 ### New Features

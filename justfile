@@ -38,6 +38,10 @@ clean:
 bench:
     moon bench --target {{target}}
 
+# Compare Image and packed RGBA8 on the same inputs
+bench-rgba:
+    moon bench src/rgba_bench_test.mbt --target native --release --deny-warn
+
 # Rust benchmarks (CPU / Rayon / GPU)
 bench-rs:
     cd bench_rs && cargo run --release

@@ -54,15 +54,7 @@ pub(all) struct Image {
 
 ///|
 pub fn Image::new(width : Int32, height : Int32) -> Image {
-  if width < 0 || height < 0 {
-    abort("Image dimensions must be non-negative")
-  }
-  // Guard against integer overflow: width * height * 4 must fit in Int
-  let pixels = width.to_int64() * height.to_int64()
-  if pixels * 4L > 2147483647L {
-    abort("Image too large: dimensions would overflow")
-  }
-  let size = width * height * 4
+  let size = rgba_size(width, height)
   { width, height, data: FixedArray::make(size, 0), }
 }
 
@@ -72,7 +64,7 @@ pub fn Image::from_pixels(
   height : Int32,
   pixels : Array[Color],
 ) -> Image {
-  let expected = width * height
+  let expected = rgba_size(width, height) / 4
   if pixels.length() != expected {
     abort(
       "Image::from_pixels: expected " +
@@ -167,59 +159,28 @@ pub fn pixelmatch(
   }
   let width = img1.width
   let height = img1.height
-  // Maximum delta based on threshold
-  // 35215 is the maximum possible delta (see YIQ calculation)
-  let max_delta = 35215.0 * options.threshold * options.threshold
-  let mut diff_count = 0
-  for y in 0..<height {
-    for x in 0..<width {
-      let delta = color_delta_at(img1, img2, x, y, false)
-      if delta.abs() > max_delta {
-        // Check for anti-aliasing
-        if !options.include_aa &&
-          (is_antialiased(img1, img2, x, y) || is_antialiased(img2, img1, x, y)) {
-          // Anti-aliased pixel
-          match output {
-            Some(out) =>
-              if !options.diff_mask {
-                out.set_pixel(x, y, options.aa_color)
-              }
-            None => ()
-          }
-        } else {
-          // Different pixel
-          diff_count += 1
-          match output {
-            Some(out) => {
-              let color = if delta < 0.0 {
-                options.diff_color_alt.unwrap_or(options.diff_color)
-              } else {
-                options.diff_color
-              }
-              out.set_pixel(x, y, color)
-            }
-            None => ()
-          }
-        }
-      } else {
-        // Similar pixel - draw blended grayscale
-        match output {
-          Some(out) =>
-            if !options.diff_mask {
-              let gray = blend_gray(img1, x, y, options.alpha)
-              out.set_pixel(x, y, gray)
-            }
-          None => ()
-        }
-      }
-    }
+  // Image is publicly constructible. Validate before calling native row comparisons.
+  let size = rgba_size(width, height)
+  if img1.data.length() < size || img2.data.length() < size {
+    abort("Truncated RGBA image")
   }
-  diff_count
+  if output is Some(out) && out.data.length() < size {
+    abort("Truncated RGBA output")
+  }
+  compare_rgba(
+    img1.data,
+    img2.data,
+    output.map(fn(out) { out.data }),
+    width,
+    height,
+    options,
+  )
 }
 
 ///|
 /// Calculate color delta between two pixels using YIQ color space
 /// Optimized: inline alpha blending
+#inline
 fn color_delta(
   r1 : Int32,
   g1 : Int32,
@@ -236,10 +197,6 @@ fn color_delta(
   let mut dg = (g1 - g2).to_double()
   let mut db = (b1 - b2).to_double()
   let da = (a1 - a2).to_double()
-  // Early exit for identical pixels
-  if dr == 0.0 && dg == 0.0 && db == 0.0 && da == 0.0 {
-    return 0.0
-  }
   // Alpha blending against a checkerboard background (matching mapbox/pixelmatch)
   if a1 < 255 || a2 < 255 {
     let rb = 48.0 + 159.0 * (pos % 2).to_double()
@@ -285,29 +242,6 @@ fn color_delta(
 }
 
 ///|
-fn color_delta_at(
-  img1 : Image,
-  img2 : Image,
-  x : Int32,
-  y : Int32,
-  y_only : Bool,
-) -> Double {
-  let idx = (y * img1.width + x) * 4
-  color_delta(
-    img1.data[idx],
-    img1.data[idx + 1],
-    img1.data[idx + 2],
-    img1.data[idx + 3],
-    img2.data[idx],
-    img2.data[idx + 1],
-    img2.data[idx + 2],
-    img2.data[idx + 3],
-    y_only,
-    pos=idx,
-  )
-}
-
-///|
 fn opaque_luminance(r : Int32, g : Int32, b : Int32) -> Double {
   0.29889531 * r.to_double() +
   0.58662247 * g.to_double() +
@@ -315,8 +249,8 @@ fn opaque_luminance(r : Int32, g : Int32, b : Int32) -> Double {
 }
 
 ///|
-fn luminance_delta_from_rgba(
-  data : FixedArray[Int32],
+fn[T : Channel] luminance_delta_from_rgba(
+  data : FixedArray[T],
   idx1 : Int32,
   idx2 : Int32,
   r1 : Int32,
@@ -325,10 +259,10 @@ fn luminance_delta_from_rgba(
   a1 : Int32,
   y1 : Double,
 ) -> Double {
-  let r2 = data[idx2]
-  let g2 = data[idx2 + 1]
-  let b2 = data[idx2 + 2]
-  let a2 = data[idx2 + 3]
+  let r2 = data[idx2].channel_int()
+  let g2 = data[idx2 + 1].channel_int()
+  let b2 = data[idx2 + 2].channel_int()
+  let a2 = data[idx2 + 3].channel_int()
   if a1 == 255 && a2 == 255 {
     return y1 - opaque_luminance(r2, g2, b2)
   }
@@ -337,9 +271,14 @@ fn luminance_delta_from_rgba(
 
 ///|
 /// Check if a pixel is anti-aliased (matching mapbox/pixelmatch algorithm)
-fn is_antialiased(img1 : Image, img2 : Image, x : Int32, y : Int32) -> Bool {
-  let width = img1.width
-  let height = img1.height
+fn[T : Channel] is_antialiased(
+  data1 : FixedArray[T],
+  data2 : FixedArray[T],
+  width : Int32,
+  height : Int32,
+  x : Int32,
+  y : Int32,
+) -> Bool {
   let x_lo = if x > 0 { x - 1 } else { 0 }
   let x_hi = if x < width - 1 { x + 1 } else { width - 1 }
   let y_lo = if y > 0 { y - 1 } else { 0 }
@@ -352,16 +291,15 @@ fn is_antialiased(img1 : Image, img2 : Image, x : Int32, y : Int32) -> Bool {
   }
   let mut min_delta = 0.0
   let mut max_delta = 0.0
-  let data1 = img1.data
   let center_idx = (y * width + x) * 4
   let mut min_x = x
   let mut min_y = y
   let mut max_x = x
   let mut max_y = y
-  let r = data1[center_idx]
-  let g = data1[center_idx + 1]
-  let b = data1[center_idx + 2]
-  let a = data1[center_idx + 3]
+  let r = data1[center_idx].channel_int()
+  let g = data1[center_idx + 1].channel_int()
+  let b = data1[center_idx + 2].channel_int()
+  let a = data1[center_idx + 3].channel_int()
   let center_y = opaque_luminance(r, g, b)
   let mut ny = y_lo
   while ny <= y_hi {
@@ -404,12 +342,12 @@ fn is_antialiased(img1 : Image, img2 : Image, x : Int32, y : Int32) -> Bool {
   }
   // Check if darkest/brightest neighbor has 3+ equal siblings in both images
   (
-    has_many_siblings(img1, min_x, min_y) &&
-    has_many_siblings(img2, min_x, min_y)
+    has_many_siblings(data1, width, height, min_x, min_y) &&
+    has_many_siblings(data2, width, height, min_x, min_y)
   ) ||
   (
-    has_many_siblings(img1, max_x, max_y) &&
-    has_many_siblings(img2, max_x, max_y)
+    has_many_siblings(data1, width, height, max_x, max_y) &&
+    has_many_siblings(data2, width, height, max_x, max_y)
   )
 }
 
@@ -417,10 +355,13 @@ fn is_antialiased(img1 : Image, img2 : Image, x : Int32, y : Int32) -> Bool {
 /// Check if a pixel has 3+ adjacent pixels of the same color.
 /// Uses exact RGBA match (matching mapbox/pixelmatch Uint32 comparison).
 /// Boundary pixels start with count=1 (they have fewer neighbors).
-fn has_many_siblings(img : Image, x : Int32, y : Int32) -> Bool {
-  let width = img.width
-  let height = img.height
-  let data = img.data
+fn[T : Eq] has_many_siblings(
+  data : FixedArray[T],
+  width : Int32,
+  height : Int32,
+  x : Int32,
+  y : Int32,
+) -> Bool {
   let idx = (y * width + x) * 4
   let r = data[idx]
   let g = data[idx + 1]
@@ -513,17 +454,19 @@ fn has_many_siblings(img : Image, x : Int32, y : Int32) -> Bool {
 
 ///|
 /// Create a grayscale pixel blended with alpha
-fn blend_gray(img : Image, x : Int32, y : Int32, alpha : Double) -> Color {
-  let idx = (y * img.width + x) * 4
-  let r = img.data[idx].to_double()
-  let g = img.data[idx + 1].to_double()
-  let b = img.data[idx + 2].to_double()
-  let a = img.data[idx + 3].to_double()
+fn[T : Channel] blend_gray(
+  data : FixedArray[T],
+  idx : Int32,
+  alpha : Double,
+) -> Int32 {
+  let r = data[idx].channel_int().to_double()
+  let g = data[idx + 1].channel_int().to_double()
+  let b = data[idx + 2].channel_int().to_double()
+  let a = data[idx + 3].channel_int().to_double()
   // Luminance (matching mapbox/pixelmatch coefficients)
   let y_val = r * 0.29889531 + g * 0.58662247 + b * 0.11448223
   // Blend: 255 + (Y - 255) * alpha * a / 255
-  let val = (255.0 + (y_val - 255.0) * alpha * a / 255.0).to_int()
-  Color::rgba(val, val, val, 255)
+  (255.0 + (y_val - 255.0) * alpha * a / 255.0).to_int()
 }
 
 ///|
@@ -1111,7 +1054,10 @@ pub fn diff_report(
       let delta = color_delta_inline(data1, data2, base)
       if delta > max_delta {
         if !options.include_aa &&
-          (is_antialiased(img1, img2, x, y) || is_antialiased(img2, img1, x, y)) {
+          (
+            is_antialiased(data1, data2, width, height, x, y) ||
+            is_antialiased(data2, data1, width, height, x, y)
+          ) {
           aa_count += 1
         } else {
           diff_count += 1

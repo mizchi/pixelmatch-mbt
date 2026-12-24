@@ -1,4 +1,4 @@
-// Generated using `moon info`, DON'T EDIT IT
+// Generated file, DON'T EDIT IT
 package "mizchi/pixelmatch"
 
 import {
@@ -21,6 +21,8 @@ pub fn match_ratio(Image, Image, Options) -> Double
 pub fn pixelmatch(Image, Image, Image?, Options) -> Int32
 
 pub fn pixelmatch_fast(Image, Image, Double) -> Int32
+
+pub fn pixelmatch_rgba(FixedArray[Byte], FixedArray[Byte], FixedArray[Byte]?, Options, width~ : Int32, height~ : Int32) -> Int32
 
 pub fn pixelmatch_simple(Image, Image, Double) -> Int32
 

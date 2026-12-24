@@ -56,3 +56,22 @@ pub fn pixelmatch_native(
   }
   diff_count
 }
+
+///|
+impl Channel for Int32 with fn same_span(a, b, start, len) {
+  c_row_equal(a, b, start, len) == 1
+}
+
+///|
+#borrow(a, b)
+extern "C" fn bytes_equal(
+  a : FixedArray[Byte],
+  b : FixedArray[Byte],
+  start : Int32,
+  len : Int32,
+) -> Int32 = "pixelmatch_bytes_equal"
+
+///|
+impl Channel for Byte with fn same_span(a, b, start, len) {
+  bytes_equal(a, b, start, len) == 1
+}

@@ -10,6 +10,7 @@ Port of [mapbox/pixelmatch](https://github.com/mapbox/pixelmatch) to MoonBit.
 - Anti-aliasing detection
 - Configurable threshold
 - Diff image generation
+- Packed RGBA8 input and output with `FixedArray[Byte]`
 - **AI-friendly diff reports** with automatic shape hints
 - Simple and fast API
 
@@ -45,6 +46,34 @@ println(report.to_compact_with_hints())  // With shape hints (recommended)
 println(report.to_text())                // Verbose for humans
 println(report.to_json())                // Structured JSON
 ```
+
+### Packed RGBA8
+
+Use `pixelmatch_rgba` when you already have RGBA bytes. It reads the arrays directly.
+Each buffer must have exactly `width * height * 4` channels in row-major RGBA order.
+At 1920 × 1080 the pixel data takes 7.91 MiB per image, compared with 31.64 MiB for
+the existing `Image.data` layout. Both APIs use the same options and comparison logic.
+
+```moonbit
+let a : FixedArray[Byte] = [0, 0, 0, 255, 0, 0, 0, 255]
+let b : FixedArray[Byte] = [0, 0, 0, 255, 255, 255, 255, 255]
+let opts = @pixelmatch.Options::default()
+let count = @pixelmatch.pixelmatch_rgba(a, b, None, opts, width=2, height=1)
+// count == 1
+```
+
+For a diff image, pass `Some(output)` with a separate, writable byte array.
+With `diff_mask: true`, unchanged and excluded pixels retain the previous contents
+of the output buffer. Start with a zero-filled array for a transparent background.
+
+Both comparison functions skip matching rows when counting or writing a mask.
+They also check 64-pixel spans. When rendering a full diff, matching spans still
+get their grayscale background. A 64 × 8 tile can skip anti-aliasing detection
+if either image has no matching adjacent pixels within the tile and its two-pixel
+border. Flat regions and text edges can still require the full neighbourhood test.
+
+Run `just bench-rgba` to compare the two layouts on sparse and dense 1080p inputs.
+See [the native measurements](docs/rgba.md) for data including diff rendering.
 
 ## AI-Friendly Diff Report
 

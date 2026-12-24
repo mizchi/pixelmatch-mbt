@@ -64,3 +64,9 @@ int32_t c_row_diff_count(int32_t *data1, int32_t *data2,
     }
     return diff;
 }
+
+// Both public entry points validate input lengths before dispatch.
+int32_t pixelmatch_bytes_equal(const uint8_t *a, const uint8_t *b,
+                               int32_t offset, int32_t len) {
+    return memcmp(a + offset, b + offset, (size_t)len) == 0;
+}
